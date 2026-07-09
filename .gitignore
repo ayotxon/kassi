@@ -1,0 +1,26 @@
+# Environnement Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# Variables d'environnement (NE JAMAIS commit)
+.env
+
+# Base de données locale
+*.db
+*.sqlite3
+
+# Logs
+*.log
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+*.swp
