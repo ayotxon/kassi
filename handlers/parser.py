@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ParsedCommand:
     """Résultat de l'analyse d'un message entrant."""
-    type: str           # "vente", "depense", "solde", "historique", "aide", "epargne", "nom", "inconnu"
+    type: str  # "vente", "depense", "solde", "historique", "aide", "epargne", "nom", "annuler", "inconnu"
     amount: Optional[float] = None
     note: Optional[str] = None
     name: Optional[str] = None
@@ -18,45 +18,61 @@ class ParsedCommand:
 
 def parse_message(text: str) -> ParsedCommand:
     """
-    Interprète un message WhatsApp entrant et retourne une commande structurée.
+    Interprète un message WhatsApp entrant.
 
-    Règles :
-    - Un nombre seul → vente
-    - "depense <montant> [note]" → dépense
-    - "solde" → bilan du jour
-    - "historique" → 10 dernières transactions
-    - "aide" / "help" → liste des commandes
-    - "epargne" → total d'épargne cumulée
-    - "je m'appelle <nom>" → enregistrement du nom
-    - Tout le reste → inconnu (renvoie l'aide)
+    Commandes acceptées :
+    ─ Vente      : 2500 | +2500 | +2500 poulet
+    ─ Dépense    : -1000 | -1000 tomates | d 1000 tomates | depense 1000 tomates
+    ─ Solde      : s | solde | bilan
+    ─ Historique : h | historique
+    ─ Épargne    : e | epargne
+    ─ Aide       : a | aide | ?
+    ─ Annuler    : annuler (annule la dernière transaction)
+    ─ Nom        : je m'appelle Adjoa
     """
-    text_lower = text.lower().strip()
+    raw = text.strip()
+    text_lower = raw.lower()
 
-    # Commandes simples
-    if text_lower in ("solde", "bilan", "résumé", "resume"):
+    # ── Raccourcis monolettres ──────────────────────────────────────────────
+    if text_lower in ("s", "solde", "bilan", "résumé", "resume"):
         return ParsedCommand(type="solde")
 
-    if text_lower in ("historique", "history"):
+    if text_lower in ("h", "historique", "history"):
         return ParsedCommand(type="historique")
 
-    if text_lower in ("aide", "help", "?", "commandes"):
+    if text_lower in ("a", "aide", "help", "?", "commandes", "menu"):
         return ParsedCommand(type="aide")
 
-    if text_lower in ("epargne", "épargne", "savings"):
+    if text_lower in ("e", "epargne", "épargne", "savings"):
         return ParsedCommand(type="epargne")
 
-    # "je m'appelle <nom>" ou "mon nom est <nom>"
+    if text_lower in ("annuler", "cancel", "supprimer"):
+        return ParsedCommand(type="annuler")
+
+    # ── Nom ────────────────────────────────────────────────────────────────
     match_nom = re.match(
-        r"(?:je m['’]appelle|mon nom est|je suis)\s+(.+)",
+        r"(?:je m['']appelle|mon nom est|je suis)\s+(.+)",
         text_lower,
     )
     if match_nom:
         name = match_nom.group(1).strip().title()
         return ParsedCommand(type="nom", name=name)
 
-    # Dépense : "depense 1000 [note optionnelle]"
+    # ── Dépense : -1000 [note] ─────────────────────────────────────────────
+    match_minus = re.match(r"^-\s*([\d\s]+(?:[.,]\d+)?)\s*(.*)?$", raw)
+    if match_minus:
+        amount_str = match_minus.group(1).replace(" ", "").replace(",", ".")
+        note = match_minus.group(2).strip() or None
+        try:
+            amount = float(amount_str)
+            if amount > 0:
+                return ParsedCommand(type="depense", amount=amount, note=note)
+        except ValueError:
+            pass
+
+    # ── Dépense : "d 1000 [note]" ou "depense 1000 [note]" ────────────────
     match_depense = re.match(
-        r"d[eé]pense\s+([\d\s]+(?:[.,]\d+)?)\s*(.*)?",
+        r"^(?:d[eé]pense|d)\s+([\d\s]+(?:[.,]\d+)?)\s*(.*)?$",
         text_lower,
     )
     if match_depense:
@@ -64,23 +80,31 @@ def parse_message(text: str) -> ParsedCommand:
         note = match_depense.group(2).strip() or None
         try:
             amount = float(amount_str)
-            if amount <= 0:
-                return ParsedCommand(type="inconnu")
-            return ParsedCommand(type="depense", amount=amount, note=note)
-        except ValueError:
-            return ParsedCommand(type="inconnu")
-
-    # Vente : un nombre seul (avec ou sans espaces comme séparateurs de milliers)
-    # Ex: "2500", "2 500", "10000"
-    amount_str = text.replace(" ", "").replace(",", ".")
-    if re.fullmatch(r"\d+(?:\.\d+)?", amount_str):
-        try:
-            amount = float(amount_str)
-            if amount <= 0:
-                return ParsedCommand(type="inconnu")
-            return ParsedCommand(type="vente", amount=amount)
+            if amount > 0:
+                return ParsedCommand(type="depense", amount=amount, note=note)
         except ValueError:
             pass
 
-    logger.info(f"Message non reconnu : '{text}'")
+    # ── Vente : +2500 [note] ───────────────────────────────────────────────
+    match_plus = re.match(r"^\+\s*([\d\s]+(?:[.,]\d+)?)\s*(.*)?$", raw)
+    if match_plus:
+        amount_str = match_plus.group(1).replace(" ", "").replace(",", ".")
+        try:
+            amount = float(amount_str)
+            if amount > 0:
+                return ParsedCommand(type="vente", amount=amount)
+        except ValueError:
+            pass
+
+    # ── Vente : nombre seul (2500 ou 2 500) ───────────────────────────────
+    amount_str = raw.replace(" ", "").replace(",", ".")
+    if re.fullmatch(r"\d+(?:\.\d+)?", amount_str):
+        try:
+            amount = float(amount_str)
+            if amount > 0:
+                return ParsedCommand(type="vente", amount=amount)
+        except ValueError:
+            pass
+
+    logger.info(f"Message non reconnu : '{raw}'")
     return ParsedCommand(type="inconnu")

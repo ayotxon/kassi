@@ -10,10 +10,14 @@ class Base(DeclarativeBase):
     pass
 
 
-engine = create_engine(
-    config.DATABASE_URL,
-    connect_args={"check_same_thread": False},  # Nécessaire pour SQLite
-)
+def _build_engine():
+    url = config.DATABASE_URL
+    if url.startswith("sqlite"):
+        return create_engine(url, connect_args={"check_same_thread": False})
+    # PostgreSQL : pas de check_same_thread, pool adapté
+    return create_engine(url, pool_pre_ping=True)
+
+engine = _build_engine()
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 

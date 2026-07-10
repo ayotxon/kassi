@@ -170,14 +170,17 @@ def build_epargne_response(cumulative_savings: float, stats: dict) -> str:
 
 def build_aide_response() -> str:
     return (
-        "🤖 Commandes Kassi :\n\n"
-        "• Envoie un montant → enregistre une vente\n"
-        "  Ex: *2500*\n\n"
-        "• depense [montant] [note] → note une dépense\n"
-        "  Ex: *depense 1000 tomates*\n\n"
-        "• *solde* → ton bilan du jour\n\n"
-        "• *historique* → tes 10 dernières transactions\n\n"
-        "• *epargne* → ton total d'épargne cumulée"
+        "🤖 *Kassi — Commandes*\n\n"
+        "💰 *Vente*\n"
+        "  2500  ou  +2500\n\n"
+        "📝 *Dépense*\n"
+        "  -1000  ou  -1000 tomates\n"
+        "  d 1000 tomates\n\n"
+        "📊 *s* → bilan du jour\n"
+        "📋 *h* → historique\n"
+        "🏦 *e* → épargne cumulée\n"
+        "↩️ *annuler* → annule la dernière transaction\n"
+        "❓ *a* → ce menu"
     )
 
 
@@ -258,6 +261,27 @@ async def handle_message(phone: str, text: str):
             cumulative = get_cumulative_savings(db, vendor.id)
             stats = get_today_stats(db, vendor.id)
             response = build_epargne_response(cumulative, stats)
+
+        elif command.type == "annuler":
+            last = (
+                db.query(Transaction)
+                .filter(Transaction.vendor_id == vendor.id)
+                .order_by(Transaction.created_at.desc())
+                .first()
+            )
+            if last:
+                montant = format_amount(last.amount)
+                type_str = "Vente" if last.type == "vente" else "Dépense"
+                db.delete(last)
+                db.commit()
+                stats = get_today_stats(db, vendor.id)
+                response = (
+                    f"↩️ {type_str} de {montant} annulée.\n\n"
+                    f"{build_daily_summary_line(stats)}"
+                )
+                logger.info(f"Transaction annulée pour {phone} : {type_str} {montant}")
+            else:
+                response = "Aucune transaction à annuler."
 
         elif command.type == "aide":
             response = build_aide_response()
