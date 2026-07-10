@@ -49,6 +49,23 @@ def parse_message(text: str) -> ParsedCommand:
     if text_lower in ("annuler", "cancel", "supprimer"):
         return ParsedCommand(type="annuler")
 
+    # ── Rapport PDF : "rapport" | "rapport semaine" | "rapport mois" | "pdf" ─
+    match_rapport = re.match(r"^(?:rapport|pdf|r)\s*(semaine|mois|hier|jour)?$", text_lower)
+    if match_rapport:
+        period = match_rapport.group(1) or "semaine"
+        return ParsedCommand(type="rapport", note=period)
+
+    # ── Verser épargne : "verser 5000" ─────────────────────────────────────
+    match_verser = re.match(r"^verser\s+([\d\s]+(?:[.,]\d+)?)$", text_lower)
+    if match_verser:
+        amount_str = match_verser.group(1).replace(" ", "").replace(",", ".")
+        try:
+            amount = float(amount_str)
+            if amount > 0:
+                return ParsedCommand(type="verser", amount=amount)
+        except ValueError:
+            pass
+
     # ── Nom ────────────────────────────────────────────────────────────────
     match_nom = re.match(
         r"(?:je m['']appelle|mon nom est|je suis)\s+(.+)",

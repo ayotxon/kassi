@@ -1,7 +1,9 @@
+import os
 import logging
 import pytz
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
@@ -75,6 +77,21 @@ async def root():
 @app.get("/health")
 async def health_check():
     return {"status": "ok"}
+
+
+@app.get("/rapport/{filename}")
+async def serve_rapport(filename: str):
+    """Sert un rapport PDF généré à la demande."""
+    if not filename.endswith(".pdf") or "/" in filename or ".." in filename:
+        raise HTTPException(status_code=400, detail="Nom de fichier invalide.")
+    filepath = os.path.join("/tmp/kassi_reports", filename)
+    if not os.path.exists(filepath):
+        raise HTTPException(status_code=404, detail="Rapport introuvable ou expiré.")
+    return FileResponse(
+        filepath,
+        media_type="application/pdf",
+        filename="kassi_rapport.pdf",
+    )
 
 
 # ---------------------------------------------------------------------------

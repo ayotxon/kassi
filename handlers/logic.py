@@ -171,14 +171,14 @@ def build_epargne_response(cumulative_savings: float, stats: dict) -> str:
 def build_aide_response() -> str:
     return (
         "🤖 *Kassi — Commandes*\n\n"
-        "💰 *Vente*\n"
-        "  2500  ou  +2500\n\n"
-        "📝 *Dépense*\n"
-        "  -1000  ou  -1000 tomates\n"
-        "  d 1000 tomates\n\n"
+        "💰 *Vente* : 2500  ou  +2500\n\n"
+        "📝 *Dépense* : -1000  ou  -1000 tomates\n\n"
         "📊 *s* → bilan du jour\n"
         "📋 *h* → historique\n"
         "🏦 *e* → épargne cumulée\n"
+        "📄 *rapport* → PDF semaine\n"
+        "   rapport mois | rapport hier\n"
+        "💸 *verser 5000* → confirme un virement d'épargne\n"
         "↩️ *annuler* → annule la dernière transaction\n"
         "❓ *a* → ce menu"
     )
@@ -222,7 +222,19 @@ async def handle_message(phone: str, text: str):
             db.commit()
             update_savings_log(db, vendor.id, savings)
             stats = get_today_stats(db, vendor.id)
+            cumulative = get_cumulative_savings(db, vendor.id)
             response = build_vente_response(command.amount, savings, stats)
+
+            # Alerte seuil d'épargne
+            if cumulative >= config.SAVINGS_THRESHOLD:
+                prev_cumul = cumulative - savings
+                if prev_cumul < config.SAVINGS_THRESHOLD:
+                    response += (
+                        f"\n\n🎉 *Félicitations !* Tu as atteint {format_amount(cumulative)} d'épargne !\n"
+                        f"C'est le moment de les mettre de côté sur ton Flooz/T-Money.\n"
+                        f"Quand c'est fait, tape : *verser {int(cumulative)}*"
+                    )
+
             logger.info(
                 f"Vente enregistrée pour {phone} : {format_amount(command.amount)} "
                 f"(épargne : {format_amount(savings)})"
@@ -261,6 +273,33 @@ async def handle_message(phone: str, text: str):
             cumulative = get_cumulative_savings(db, vendor.id)
             stats = get_today_stats(db, vendor.id)
             response = build_epargne_response(cumulative, stats)
+
+        elif command.type == "rapport":
+            from reports.pdf_generator import generate_rapport
+            period = command.note or "semaine"
+            try:
+                filename = generate_rapport(db, vendor, period)
+                url = f"{config.BASE_URL}/rapport/{filename}"
+                labels = {"semaine": "7 derniers jours", "mois": "ce mois", "hier": "hier", "jour": "aujourd'hui"}
+                response = (
+                    f"📄 Ton rapport ({labels.get(period, period)}) est prêt !\n\n"
+                    f"👉 {url}\n\n"
+                    f"_(Lien valable 24h)_"
+                )
+            except RuntimeError as e:
+                response = f"⚠️ {e}"
+            except Exception as e:
+                logger.error(f"Erreur génération PDF pour {phone} : {e}", exc_info=True)
+                response = "⚠️ Impossible de générer le rapport pour le moment."
+
+        elif command.type == "verser":
+            cumulative = get_cumulative_savings(db, vendor.id)
+            response = (
+                f"✅ Virement d'épargne de {format_amount(command.amount)} confirmé !\n\n"
+                f"💪 Bravo ! Tu construis ton avenir.\n"
+                f"Épargne totale constituée : {format_amount(cumulative)}"
+            )
+            logger.info(f"Virement épargne confirmé pour {phone} : {format_amount(command.amount)}")
 
         elif command.type == "annuler":
             last = (
