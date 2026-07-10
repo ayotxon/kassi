@@ -12,6 +12,25 @@ logger = logging.getLogger(__name__)
 REPORTS_DIR = "/tmp/kassi_reports"
 os.makedirs(REPORTS_DIR, exist_ok=True)
 
+# Caractères hors latin-1 courants → remplacements sûrs
+_UNICODE_REPLACEMENTS = {
+    "—": "-",   # — tiret cadratin
+    "–": "-",   # – tiret demi-cadratin
+    "→": ">",   # →
+    "←": "<",   # ←
+    "’": "'",   # '
+    "‘": "'",   # '
+    "“": '"',   # "
+    "”": '"',   # "
+    "…": "...", # …
+}
+
+def safe(text: str) -> str:
+    """Remplace les caractères hors latin-1 pour la compatibilité fpdf2/Helvetica."""
+    for char, replacement in _UNICODE_REPLACEMENTS.items():
+        text = text.replace(char, replacement)
+    return text
+
 
 def fmt_amount(amount: float) -> str:
     return f"{int(amount):,}".replace(",", " ") + " FCFA"
@@ -92,11 +111,11 @@ def generate_rapport(db: Session, vendor: Vendor, period: str = "semaine") -> st
     pdf.set_text_color(30, 30, 30)
     pdf.set_font("Helvetica", "B", 12)
     vendor_name = vendor.name or vendor.phone
-    pdf.cell(0, 7, f"Vendeur : {vendor_name}", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 7, safe(f"Vendeur : {vendor_name}"), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "", 10)
     pdf.set_text_color(100, 100, 100)
-    pdf.cell(0, 6, f"Période : {period_label}", new_x="LMARGIN", new_y="NEXT")
-    pdf.cell(0, 6, f"Généré le : {datetime.now().strftime('%d/%m/%Y à %H:%M')}", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 6, safe(f"Periode : {period_label}"), new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 6, safe(f"Genere le : {datetime.now().strftime('%d/%m/%Y a %H:%M')}"), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(8)
 
     # ── Résumé ─────────────────────────────────────────────────────────────
@@ -150,7 +169,7 @@ def generate_rapport(db: Session, vendor: Vendor, period: str = "semaine") -> st
             date_str   = t.created_at.strftime("%d/%m %H:%M")
             type_str   = "Vente" if t.type == "vente" else "Dépense"
             amount_str = fmt_amount(t.amount)
-            note_str   = (t.note or "")[:28]
+            note_str   = safe((t.note or "")[:28])
 
             color = (22, 163, 74) if t.type == "vente" else (220, 38, 38)
             pdf.set_text_color(*color)
@@ -168,7 +187,7 @@ def generate_rapport(db: Session, vendor: Vendor, period: str = "semaine") -> st
     pdf.ln(12)
     pdf.set_font("Helvetica", "I", 8)
     pdf.set_text_color(180, 180, 180)
-    pdf.cell(0, 6, "Kassi — votre caisse numérique", align="C", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 6, safe("Kassi - votre caisse numerique"), align="C", new_x="LMARGIN", new_y="NEXT")
 
     # Sauvegarde
     filename = f"{uuid.uuid4().hex}.pdf"
