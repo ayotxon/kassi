@@ -32,7 +32,7 @@ def get_period_range(period: str) -> tuple[date, date, str]:
         label = f"Aujourd'hui ({today.strftime('%d/%m/%Y')})"
     else:  # semaine (défaut)
         start = today - timedelta(days=6)
-        label = f"{start.strftime('%d/%m')} → {today.strftime('%d/%m/%Y')}"
+        label = f"{start.strftime('%d/%m')} > {today.strftime('%d/%m/%Y')}"
     return start, today, label
 
 
